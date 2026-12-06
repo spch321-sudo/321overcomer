@@ -525,7 +525,7 @@ function chatLogHtml() {
   S.chat.forEach(function (m, i) {
     if (m.role === 'user') { h += '<div class="msg user">' + esc(m.text) + '</div>'; return; }
     var lg = !m.wait && !m.cont && msgLong(m), fd = lg && m.fold;
-    h += '<div class="msg ai' + (fd ? ' fold' : '') + '" id="xkm' + i + '"><div class="mb">' + (m.wait ? '<span class="typing"><i></i><i></i><i></i></span> ' + esc(T('thinking')) : md(m.text)) + (m.cont ? '<p class="xk-sm"><span class="typing"><i></i><i></i><i></i></span> ' + esc(T('xzCont')) + '</p>' : '') + '</div>' +
+    h += '<div class="msg ai' + (fd ? ' fold' : '') + '" id="xkm' + i + '"><div class="mb">' + (m.wait ? '<span class="typing"><i></i><i></i><i></i></span> ' + esc(T('thinking')) : md(m.text)) + (m.cont && !m.stream ? '<p class="xk-sm"><span class="typing"><i></i><i></i><i></i></span> ' + esc(T('xzCont')) + '</p>' : '') + '</div>' +
       (lg ? '<button class="more" data-a="mfold" data-i="' + i + '">' + esc(T(fd ? 'foldMore' : 'foldLess')) + '</button>' : '') +
       (m.wait || m.cont ? '' : '<div class="macts"><button class="ma' + (isFav(m.text) ? ' on' : '') + '" data-a="mfav" data-i="' + i + '">★ ' + esc(T('favB')) + '</button><button class="ma" data-a="mshare" data-i="' + i + '">↗ ' + esc(T('share')) + '</button><button class="ma" data-a="mcard" data-i="' + i + '">🖼 ' + esc(T('makeCard')) + '</button><button class="ma" data-a="mcopy" data-i="' + i + '">⧉ ' + esc(T('copy')) + '</button><button class="ma" data-a="mtts" data-i="' + i + '" data-xk-say="m' + i + '" data-xk-lab="0">🔊</button><button class="ma" data-a="mdel" data-i="' + i + '">✕</button></div>' + (i === S.chat.length - 1 && m.ok && !chatBusy ? fuHtml() : '')) + '</div>';
   });
@@ -559,6 +559,46 @@ function ajax(url, payload, cb) {
   x.onload = function () { cb(x.status, x.responseText); }; x.onerror = x.ontimeout = function () { cb(0, ''); };
   try { x.send(JSON.stringify(payload)); } catch (e) { cb(0, ''); }
 }
+/* ---------- 小智回答：逐字顯示（串流，-st1205）：Worker 回 text/event-stream 就邊收邊畫；回 JSON 就照舊一次顯示 ---------- */
+var XK_STREAM_OK = typeof ReadableStream === 'function' && typeof TextDecoder === 'function' && typeof Response !== 'undefined' && 'body' in Response.prototype && !!window.AbortController && !!window.fetch;
+function xkReadSSE(res, onDelta, idleMs, ac) {
+  var rd = res.body.getReader(), dec = new TextDecoder('utf-8'), buf = '', out = '', stop = '', err = '', cut = false, idle = 0;
+  function arm() { clearTimeout(idle); idle = setTimeout(function () { try { ac.abort(); } catch (e) { } }, idleMs); }
+  function eat(blk) {
+    blk.split(/\r?\n/).forEach(function (line) {
+      if (line.indexOf('data:') !== 0) return;
+      var j; try { j = JSON.parse(line.slice(5).trim()); } catch (e) { return; } if (!j) return;
+      if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && j.delta.text) { out += j.delta.text; if (onDelta) onDelta(out); }
+      else if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) stop = j.delta.stop_reason;
+      else if (j.type === 'error') err = (j.error && j.error.message) || 'stream error';
+    });
+  }
+  arm();
+  function pump() {
+    return rd.read().then(function (x) {
+      if (x.done) return; arm(); buf += dec.decode(x.value, { stream: true });
+      var k; while ((k = buf.search(/\r?\n\r?\n/)) >= 0) { var blk = buf.slice(0, k); buf = buf.slice(k).replace(/^\r?\n\r?\n/, ''); eat(blk); }
+      return pump();
+    });
+  }
+  return pump().then(function () { if (buf.trim()) eat(buf); }, function () { cut = true; }).then(function () { clearTimeout(idle); return { out: out, stop: stop, err: err, cut: cut }; });
+}
+/* cb(status, text, sse)：串流結束時 status=200、sse={out,stop,err,cut}；否則與 ajax 相同 */
+function xkPost(payload, onDelta, cb) {
+  if (!onDelta || !XK_STREAM_OK) { ajax(SVC.xz, payload, cb); return; }
+  var ac = new AbortController(), tm = setTimeout(function () { try { ac.abort(); } catch (e) { } }, 90000), fin = false;
+  function end(a, b, c) { if (fin) return; fin = true; clearTimeout(tm); cb(a, b, c); }
+  var body = {}; for (var k in payload) if (Object.prototype.hasOwnProperty.call(payload, k)) body[k] = payload[k];
+  body.stream = true;
+  fetch(SVC.xz, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal }).then(function (res) {
+    var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+    if (res.ok && /text\/event-stream/i.test(ct) && res.body && res.body.getReader) {
+      clearTimeout(tm);   /* 已經開始收字，改由「閒置 30 秒」把關 */
+      return xkReadSSE(res, onDelta, 30000, ac).then(function (g) { end(200, '', g); });
+    }
+    return res.text().then(function (t) { end(res.status, t); });
+  })['catch'](function () { end(0, ''); });
+}
 function sendChat(text) {
   text = trim(text); if (!text || chatBusy) return; var inp = $('#xkIn'); if (inp) inp.value = '';
   if (navigator.onLine === false) { S.chat.push({ role: 'user', text: text, ts: now() }); S.chat.push({ role: 'ai', text: T('xzOffline'), ts: now() }); save(); paintChat(); return; }
@@ -567,22 +607,42 @@ function sendChat(text) {
   S.chat.push({ role: 'ai', text: '', wait: true, src: src }); if (S.chat.length > 60) S.chat = S.chat.slice(-60); chatBusy = true; XZ.opt = false; XZ.qsOpen = false; XZ.audOpen = false; try { XZ2.collapse(); } catch (e) { } paintOpts(); paintChat();
   var msgs = []; S.chat.forEach(function (m) { if (!m.wait && m.text && !m.crisis) msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }); }); msgs = msgs.slice(-12);
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-  var acc = '', last = S.chat[S.chat.length - 1];
+  var acc = '', last = S.chat[S.chat.length - 1], noStream = false, LV = { shown: false, timer: 0, txt: '', any: false };
+  window.__xkStreaming = true;   /* 回答中：自動更新先不要重整 */
+  function keepPaint() { var log = $('#xkLog'), bd = $('#xkBd'), y = bd ? bd.scrollTop : 0; if (!log) return; log.innerHTML = chatLogHtml(); paintBtns(); if (bd) bd.scrollTop = y; }
+  /* 第一個字到才整頁重畫一次（「思想中」換成回答），之後只更新這一則的內文，約每 100 毫秒一次 */
+  function live(base, part) {
+    var txt = base ? joinCont(base, part) : part; LV.txt = txt; last.text = txt;
+    if (!LV.shown) {
+      var first = !LV.any; LV.shown = true; LV.any = true; last.wait = false; last.cont = true; last.stream = true;
+      if (XZ.open) {
+        if (first) { paintChat(); setTimeout(function () { var el = $('#xkm' + S.chat.indexOf(last)); if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'start' }); } catch (e) { } } }, 80); }
+        else keepPaint();
+      }
+      return;
+    }
+    if (LV.timer) return;
+    LV.timer = setTimeout(function () { LV.timer = 0; var el = $('#xkm' + S.chat.indexOf(last) + ' .mb'); if (el) el.innerHTML = md(LV.txt); }, 100);
+  }
   function done(r, st) {
+    clearTimeout(LV.timer); LV.timer = 0; last.stream = false; window.__xkStreaming = false;
     last.wait = false; last.cont = false; foldOld(); last.fold = false; last.ok = !!r; last.text = r || T('xzFail') + (st ? '（http ' + st + '）' : ''); last.ts = now();
-    chatBusy = false; save(); if (XZ.open) paintChat(); else toast(T('xzReplied'));
+    chatBusy = false; save(); if (XZ.open) { if (LV.any) keepPaint(); else paintChat(); } else toast(T('xzReplied'));
   }
   (function round(k) {
     var ms = msgs.slice(); if (k) { ms.push({ role: 'assistant', content: acc }); ms.push({ role: 'user', content: T('xzGoOn') }); }
     var payload = { model: SVC.model, max_tokens: XZ2.maxTokens(), system: sysPrompt(wordQ), messages: ms };
     (function attempt(n) {
-      ajax(SVC.xz, payload, function (st, txt) {
+      var base = k ? acc : '', want = XK_STREAM_OK && !noStream; clearTimeout(LV.timer); LV.timer = 0; LV.shown = false;
+      xkPost(payload, want ? function (t2) { live(base, t2); } : null, function (st, txt, sse) {
         var r = '', d = null;
-        if (st === 200) { try { d = JSON.parse(txt); r = extractReply(d); } catch (e) { r = txt; } }
+        if (sse) { r = sse.out; d = (sse.cut || sse.err) ? { stop_reason: 'max_tokens' } : { stop_reason: sse.stop || '' }; if (!r) noStream = true; }
+        else if (st === 200) { try { d = JSON.parse(txt); r = extractReply(d); } catch (e) { r = txt; } }
+        else if (want && st <= 0) noStream = true;
         if (!r && n < 2) { setTimeout(function () { attempt(n + 1); }, 900 * (n + 1)); return; }
         if (!r) { done(acc, acc ? 0 : st); return; }
         acc = k ? joinCont(acc, r) : r;
-        if (k < 4 && cutOff(d, acc)) { last.wait = false; last.cont = true; last.text = acc; if (XZ.open) paintChat(); round(k + 1); return; }
+        if (k < 4 && cutOff(d, acc)) { last.wait = false; last.cont = true; last.stream = false; last.text = acc; clearTimeout(LV.timer); LV.timer = 0; LV.shown = false; if (XZ.open) { if (LV.any) keepPaint(); else paintChat(); } round(k + 1); return; }
         done(acc, st);
       });
     })(0);
