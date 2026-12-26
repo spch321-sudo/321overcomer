@@ -1578,7 +1578,7 @@ function drawCard(ctx,W,H,imgs,earned){var CJK='"PingFang TC","Noto Sans CJK TC"
   ctx.fillStyle='#ECE3CC';ctx.font='400 42px '+SER;y=wrapText(ctx,'「得勝的，我要賜他在我寶座上與我同坐，就如我得了勝，在我父的寶座上與祂同坐一般。」',W/2,y,W-170,60);
   ctx.fillStyle='#F5C33B';ctx.font='500 32px '+CJK;ctx.fillText('啟示錄 3:21',W/2,y+6);
   ctx.fillStyle='#FFE08A';ctx.font='500 36px '+CJK;ctx.fillText('✝ 一起走上無己覺醒之路，成為得勝者',W/2,H-78);}
-function finishExport(cv){try{cv.toBlob(function(blob){if(!blob){toast('合成失敗，請改用截圖 📸');return;}var file=null;try{file=new File([blob],'得勝見證.png',{type:'image/png'});}catch(e){}if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'我的得勝見證',text:'一起成為得勝者 ✝'}).catch(function(){});}else{var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='得勝見證.png';document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(url);},5000);toast('見證圖已產生，可儲存分享 📸');}},'image/png');}catch(e){toast('這台裝置不支援合成，請改用截圖 📸');}}
+function finishExport(cv){try{cv.toBlob(function(blob){if(!blob){toast('合成失敗，請改用截圖 📸');return;}var file=null;try{file=new File([blob],'得勝見證.png',{type:'image/png'});}catch(e){}if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(function(){});}else{var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='得勝見證.png';document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(url);},5000);toast('見證圖已產生，可儲存分享 📸');}},'image/png');}catch(e){toast('這台裝置不支援合成，請改用截圖 📸');}}
 function exportShareCard(){toast('正在合成見證圖…');var W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;var ctx=cv.getContext('2d');var need=[{key:'hero',src:HERO_SRC}],earned=[],i;for(i=0;i<WORLD.length;i++)if(landDone(i)){earned.push(i);need.push({key:'m'+i,src:MEDAL_SRC[i]});}var imgs={},loaded=0,total=need.length;function done(){drawCard(ctx,W,H,imgs,earned);finishExport(cv);}for(i=0;i<need.length;i++){(function(nn){var im=new Image();im.onload=function(){imgs[nn.key]=im;loaded++;if(loaded===total)done();};im.onerror=function(){loaded++;if(loaded===total)done();};im.src=nn.src;})(need[i]);}}
 function renderHabits(){
   var o=loadHabits(),today=todayStr(),doneToday=0,estCount=0,html='',i;
@@ -5351,7 +5351,7 @@ function mx_strBytes(s){const a=new Uint8Array(s.length);for(let i=0;i<s.length;
     if (!b) return saveImg();
     const f = new File([b], fileBase() + (b.type === 'image/jpeg' ? '.jpg' : '.png'), { type: b.type === 'image/jpeg' ? 'image/jpeg' : 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) {
-      try { await navigator.share({ files: [f], text: sc(verseText() + (item.ref ? '\n—— ' + item.ref : '')) }); return; }
+      try { await navigator.share({ files: [f] }); return; }
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
     saveImg();
@@ -5778,10 +5778,10 @@ sys:'你是「小智」，國度321空中團契《得勝者·無己覺醒》遊�
 quick:['「無己」到底是什麼意思？','我很容易生氣，怎麼把眼光轉向耶穌？','請給我一段今天可以默想的經文','怎麼為我的好朋友禱告？','怎麼開始每天親近神？','我覺得自己沒用，神怎麼看我？']};</script>
 <script src="xz2.js?v=xz1103-rf1105"></script>
 <script src="xk321.js?v=5-xz1103-xzm1103"></script>
-<script>var APPVER='v6-up1103-xz1103-xzm1103-rf1105-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224';</script>
+<script>var APPVER='v6-up1103-xz1103-xzm1103-rf1105-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224-sh1226';</script>
 <script src="coread.js?v=5-xz1103-xzm1103"></script>
-<script>var APPVER="v6-up1103-xz1103-xzm1103-rf1105-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224";window.UPD321_VER=APPVER;window.UPD321_PFX=["ovc321-", "overcomer321-v5"];window.UPD321_BUSY=function(){var s=document.querySelector(".screen.on");if(window.__xkStreaming)return true;return !!s&&!/^screen-(title|map|hero|medals|dash|habits|rewards|frames|devo)$/.test(s.id);};</script>
-<script src="upd321.js?v=v6-up1103-xz1103-xzm1103-rf1105-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224"></script>
+<script>var APPVER="v6-up1103-xz1103-xzm1103-rf1105-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224-sh1226";window.UPD321_VER=APPVER;window.UPD321_PFX=["ovc321-", "overcomer321-v5"];window.UPD321_BUSY=function(){var s=document.querySelector(".screen.on");if(window.__xkStreaming)return true;return !!s&&!/^screen-(title|map|hero|medals|dash|habits|rewards|frames|devo)$/.test(s.id);};</script>
+<script src="upd321.js?v=v6-up1103-xz1103-xzm1103-rf1105-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224-sh1226"></script>
 <script>UPD321.mountWhen("#screen-hero","end");</script>
 <script src="xzm.js?v=xzm1103"></script>
 <script>try{XZM.install(XZM.preset.xk());}catch(e){}</script>
